@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+results/
+reports/
+configs/prices_placeholder_TEST_ONLY.csv
+*.part
+
+*.egg-info/
+manuscript/

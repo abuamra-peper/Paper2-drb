@@ -1,0 +1,72 @@
+# Dataset sources. Checksums were taken from the Zenodo record pages on 2026-11-29.
+sap:
+  # Latest version (v2, file 1.0.1). The earlier v1 file (1.0.0, MD5 be9e1b76d62d001ddce887f2ec1e7fb1,
+  # record 10.5281/zenodo.17141306) can be selected with --version 1.0.0.
+  versions:
+    "1.0.1":
+      record: "17357494"
+      doi: "10.5281/zenodo.17357494"
+      file: sap-cloud-infrastructure-dataset-1.0.1.zip
+      md5: f2e34d5f060d9d825d475d7b320d4772
+    "1.0.0":
+      record: "17141306"
+      doi: "10.5281/zenodo.17141306"
+      file: sap-cloud-infrastructure-dataset-1.0.0.zip
+      md5: be9e1b76d62d001ddce887f2ec1e7fb1
+  default_version: "1.0.1"
+  url_pattern: "https://zenodo.org/records/{record}/files/{file}?download=1"
+  licence: CC BY 4.0
+  citation: "Uhlig, Braun, Waehlisch. The SAP Cloud Infrastructure Dataset. IMC '25. doi:10.1145/3730567.3764480"
+
+azure: &azure_v2
+  # The official links file lists every file of the 2019 VM trace. Blob URLs may redirect; requests follows redirects.
+  links_file_url: "https://raw.githubusercontent.com/Azure/AzurePublicDataset/master/AzurePublicDatasetLinksV2.txt"
+  licence: CC BY 4.0 (data), per the AzurePublicDataset repository
+  citation: "Cortez et al. Resource Central. SOSP '17."
+  vmtable_columns: [vmid, subscriptionid, deploymentid, vmcreated, vmdeleted, maxcpu, avgcpu, p95maxcpu,
+                    vmcategory, vmcorecountbucket, vmmemorybucket]
+  readings_columns: [timestamp, vmid, mincpu, maxcpu, avgcpu]
+  # Representative values for open-ended buckets (assumption, stated in the paper)
+  # Buckets and open-bucket values follow the official V2 analysis notebook (Azure 2019 Public Dataset V2 - Trace
+  # Analysis.ipynb, dataset-v2 release): core buckets 2/4/8/12/24/>24 with '>24' -> 30; memory buckets
+  # 2/4/8/32/64/>64 with '>64' -> 70 (verified 29 Nov 2026; earlier draft used 32 and 128).
+  core_bucket_map: {"2": 2, "4": 4, "8": 8, "12": 12, "24": 24, ">24": 30}
+  memory_bucket_map: {"2": 2, "4": 4, "8": 8, "32": 32, "64": 64, ">64": 70}
+  links_file_name: AzurePublicDatasetLinksV2.txt
+  source_label: Azure Public Dataset V2 (2019)
+
+azure_v1: &azure_v1
+  # Secondary dataset (approved 2026-11-29). Same layout as V2; 125 readings files; vmtable gives the exact
+  # core count (INTEGER) and memory in GB (DOUBLE) per VM (official schema.csv of the dataset-v1 release).
+  links_file_url: "https://raw.githubusercontent.com/Azure/AzurePublicDataset/master/AzurePublicDatasetV1Links.txt"
+  links_file_name: AzurePublicDatasetV1Links.txt
+  source_label: Azure Public Dataset V1 (2017)
+  licence: CC BY 4.0 (data), per the AzurePublicDataset repository
+  citation: "Cortez et al. Resource Central. SOSP '17."
+  vmtable_columns: [vmid, subscriptionid, deploymentid, vmcreated, vmdeleted, maxcpu, avgcpu, p95maxcpu,
+                    vmcategory, vmcorecountbucket, vmmemorybucket]
+  readings_columns: [timestamp, vmid, mincpu, maxcpu, avgcpu]
+  core_bucket_map: null       # exact values: used as numbers
+  memory_bucket_map: null
+
+bitbrains:
+  # No verified official download URL was found on 2026-11-29. Obtain GWA-T-12 (Bitbrains) from the
+  # Grid Workloads Archive (TU Delft) and unpack the "Rnd" folder into data/raw/bitbrains/Rnd/.
+  url: null
+  subset: Rnd
+  citation: "Shen, van Beek, Iosup. Statistical characterization of business-critical workloads hosted in cloud datacenters. CCGrid 2015."
+
+# Study populations (approved 2026-11-29, option B): long-lived VMs whose start size is above the cheapest size
+# that holds their memory, i.e. VMs for which a CPU downsizing decision exists. Selected from vmtable attributes
+# only (allocation), before any utilisation is read. Same raw files as the parent dataset.
+azure_dz:
+  <<: *azure_v2
+  raw_key: azure
+  population: above_memory_floor
+  source_label: Azure Public Dataset V2 (2019), VMs above their memory floor
+
+azure_v1_dz:
+  <<: *azure_v1
+  raw_key: azure_v1
+  population: above_memory_floor
+  source_label: Azure Public Dataset V1 (2017), VMs above their memory floor

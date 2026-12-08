@@ -1,0 +1,128 @@
+# Experiment configuration for Paper 2 (DRB rightsizing).
+# Values marked [FREEZE] are frozen at OSF registration; any later change is a logged deviation.
+
+seed: 2026
+step_seconds: 300            # base sampling step (5 min)
+steps_per_hour: 12
+
+alpha: 0.05                  # [FREEZE] per-VM capacity-exceedance budget (primary)
+alpha_sensitivity: [0.01, 0.10]
+theta: {cpu: 0.85, mem: 0.80}   # [FREEZE] utilisation thresholds defining capacity exceedance
+review_period_days: 4        # [FREEZE] P (30-day traces)
+min_dwell_days: 2            # [FREEZE] D_min
+resize_cost_hours: 2.0       # [FREEZE] lambda: resize cost = lambda x hourly price of the size before the resize
+qmin_frac: 0.01              # q_min = 1% of the original allocation of each resource
+ell_min: -1.0                # lower projection of the log-margin
+triggered_review_min_gap_hours: 24
+
+budget:                      # online risk-budget tracking (selected on the validation group)
+  gamma_grid: [0.01, 0.02, 0.05, 0.1, 0.2]
+  ell_init_grid: [0.0, 0.2, 0.5, 1.0]
+  adwin_delta_grid: [0.002, 0.01]
+  # Selection rule [FREEZE]: minimise mean total cost subject to validation budget-violation rate
+  # <= selection_max_bvr; if no configuration qualifies, pick the minimum-BVR configuration.
+  selection_max_bvr: 0.10
+
+fixed_margin:                # calibrated fixed log-margin for the "tracking off" policies
+  search_low: -1.0
+  search_high: 3.0
+  iterations: 14             # bisection to mean validation exceedance = alpha
+
+adwin: {clock: 1, grace_hourly: 24, min_window_length: 5}   # on hourly streams (see src/drb/drift.py)
+
+missing:
+  max_ffill_steps: 3         # gaps <= 15 min are forward-filled; longer gaps stay missing
+  min_valid_frac_hour: 0.5   # hours with fewer valid samples are skipped by the tracker
+
+eligibility:
+  min_observed_frac: 0.9333  # 28 of 30 days
+  max_missing_frac: 0.05     # within the observed lifetime
+
+splits: {train: 0.5, val: 0.1, test: 0.4}
+
+forecaster:
+  kind: lightgbm             # lightgbm (primary) | xgboost (secondary)
+  origin_stride_hours: 24
+  history_min_days: 7
+  lightgbm: {n_estimators: 300, learning_rate: 0.05, num_leaves: 31, min_child_samples: 50,
+             subsample: 0.8, subsample_freq: 1, colsample_bytree: 0.8, n_jobs: 4, verbose: -1}
+  xgboost: {n_estimators: 300, learning_rate: 0.05, max_depth: 6, subsample: 0.8,
+            colsample_bytree: 0.8, n_jobs: 4}
+
+datasets:
+  sap:
+    history_days: 14
+    resources: [cpu, mem]
+    max_train_vms: 6000
+    max_val_vms: 1000
+    max_test_vms: 3000
+  azure:
+    history_days: 14
+    resources: [cpu]          # memory requirement fixed at the allocation bucket
+    sample_vms: 10000
+    max_train_vms: 5000
+    max_val_vms: 1000
+    max_test_vms: 3000
+  azure_v1:                   # secondary (exploratory generalisation); same settings as the primary
+    history_days: 14
+    resources: [cpu]          # memory requirement fixed at the VM's memory size
+    sample_vms: 10000
+    max_train_vms: 5000
+    max_val_vms: 1000
+    max_test_vms: 3000
+  azure_dz:                   # PRIMARY study population (approved 2026-11-29, option B)
+    history_days: 14
+    resources: [cpu]
+    sample_vms: 10000
+    max_train_vms: 5000
+    max_val_vms: 1000
+    max_test_vms: 3000
+  azure_v1_dz:                # secondary replication (2017), same population rule
+    history_days: 14
+    resources: [cpu]
+    sample_vms: 10000
+    max_train_vms: 5000
+    max_val_vms: 1000
+    max_test_vms: 3000
+  bitbrains:
+    history_days: 28
+    review_period_days: 7
+    resources: [cpu, mem]
+    max_train_vms: 100000
+    max_val_vms: 100000
+    max_test_vms: 100000
+  synthetic:                  # smoke tests only; never reported
+    history_days: 14
+    resources: [cpu, mem]
+    max_train_vms: 100000
+    max_val_vms: 100000
+    max_test_vms: 100000
+
+dip:                          # Drift-Injection Protocol (injected arm only)
+  onset_offset_days: [5, 12]  # onset uniform in these days after evaluation start (= days 19-26 on 30-day traces)
+  post_onset_hours: 72
+  specs:
+    - {type: level, severity: -0.4}
+    - {type: level, severity: 0.25}
+    - {type: level, severity: 0.5}
+    - {type: level, severity: 1.0}
+    - {type: trend, severity: 0.5}
+    - {type: trend, severity: 1.0}
+    - {type: season_phase, severity: 0.0}
+    - {type: season_amp, severity: 0.0}
+    - {type: burst, severity: 0.0}
+  trend_days: 5
+  burst_rate_per_day: 2.0
+  burst_minutes: [30, 90]
+
+n_jobs: 4
+bootstrap: {n: 10000, seed: 2026}
+
+thresholds:                   # [FREEZE] practical-effect thresholds for H1-H4
+  h1_rd_pp: 2.0
+  h3_resize_reduction: 0.30
+  h3_cost_margin_pp: 1.0
+  h3_bvr_margin_pp: 2.0
+  h4_cost_pp: 1.0             # original H4 (secondary since protocol v1.0)
+  h4p_cost_margin_pp: 1.0     # H4' (confirmatory, v1.0): cost non-inferiority margin vs percentile rule
+  h5_cost_margin_pp: 1.0      # H5 (confirmatory, v1.0): cost non-inferiority margin vs matched-rate placebo

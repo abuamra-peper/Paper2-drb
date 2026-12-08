@@ -1,0 +1,11 @@
+{
+  "dataset": "synthetic",
+  "tag": "a0.05",
+  "alpha": 0.05,
+  "fixed_log_margin": -0.13623046875,
+  "gamma": 0.01,
+  "ell_init": 0.0,
+  "adwin_delta": 0.002,
+  "selection_rule": "min cost s.t. BVR <= 0.1",
+  "n_val_vms": 60
+}

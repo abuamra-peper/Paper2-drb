@@ -1,0 +1,16 @@
+sku,vcpu,mem_gb,price_per_hour,currency,region,retrieved_utc,product_name,sku_name,meter_name
+Standard_D2s_v5,2,8,0.096,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Dsv5 Series,Standard_D2s_v5,D2s v5
+Standard_D4s_v5,4,16,0.192,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Dsv5 Series,Standard_D4s_v5,D4s v5
+Standard_D8s_v5,8,32,0.384,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Dsv5 Series,Standard_D8s_v5,D8s v5
+Standard_D16s_v5,16,64,0.768,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Dsv5 Series,Standard_D16s_v5,D16s v5
+Standard_D32s_v5,32,128,1.536,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Dsv5 Series,Standard_D32s_v5,D32s v5
+Standard_D48s_v5,48,192,2.304,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Dsv5 Series,Standard_D48s_v5,D48s v5
+Standard_D64s_v5,64,256,3.072,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Dsv5 Series,Standard_D64s_v5,D64s v5
+Standard_E2s_v5,2,16,0.126,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Esv5 Series,E2s v5,E2s v5
+Standard_E4s_v5,4,32,0.252,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Esv5 Series,E4s v5,E4s v5
+Standard_E8s_v5,8,64,0.504,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Esv5 Series,E8s v5,E8s v5
+Standard_E16s_v5,16,128,1.008,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Esv5 Series,E16s v5,E16s v5
+Standard_E20s_v5,20,160,1.26,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Esv5 Series,E20s v5,E20s v5
+Standard_E32s_v5,32,256,2.016,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Esv5 Series,E32s v5,E32s v5
+Standard_E48s_v5,48,384,3.024,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Esv5 Series,E48s v5,E48s v5
+Standard_E64s_v5,64,512,4.032,USD,eastus,2026-11-28T22:46:35Z,Virtual Machines Esv5 Series,E64s v5,E64s v5
