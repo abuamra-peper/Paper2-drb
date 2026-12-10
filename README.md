@@ -1,29 +1,45 @@
-# paper2-drb — Drift-aware, risk-budgeted VM rightsizing (research code, v0.1)
+# paper2-drb — code for "Drift Alarms Are Frequent, Decision-Relevant Drift Is Rare"
 
-Code for Paper 2: *Drift Alarms Are Frequent, Decision-Relevant Drift Is Rare: Risk-Budgeted, Cost-Aware VM Rightsizing on Public Cloud Traces.* Protocol: `Paper2/04_Phase3_Methodology.md`; pre-registration draft:
-`Paper2/05_Preregistration_Draft.md` (project files).
+Code and analysis scripts for the paper
 
-**Status (29 Nov 2026):** pipeline complete and tested on synthetic data only (23 unit tests, end-to-end
-smoke run). No real-data result exists yet. **Primary dataset = Azure Public Dataset V2** (SAP rejected on 29 Nov:
-per-VM data are daily averages without VM sizes; see `docs/DECISIONS.md`).
+> A.M. Abuamra, O.M. AbuAmra, M. Abuamra. *Drift Alarms Are Frequent, Decision-Relevant Drift Is Rare: When Does Complexity Pay Off in VM Rightsizing on Public Cloud Traces?* Submitted to *Cluster Computing* (2026).
 
-Risk is **capacity exceedance** (demand > theta x capacity), never an application SLA violation.
+* Pre-registration (OSF): https://osf.io/f4mwe (registered 1 Dec 2026, before any test-group run). The registered code archive has SHA-256 `8f33cb60078ff4191ec02a56f82f4c05627c88a0ee29c011cde717bbfa5a4713`. The registration keeps the study's original title.
+* Archive with per-VM results, splits, drift-injection manifests and reports: https://doi.org/10.5281/zenodo.25016740
+* Licence: MIT (code, `LICENSE`). The Azure Public Dataset traces that the code reads are not redistributed. They remain under their own licence (CC BY 4.0).
 
-## 1. Setup (Windows, PowerShell, Python 3.13) — about 5 minutes
+Risk in this study is **capacity exceedance**: demand above θ × the chosen size's CPU capacity. It is never an application SLA violation. All results are trace-driven simulations.
+
+## What is in the repository
+
+```
+configs/   experiment.yaml (all parameters), catalogue.yaml (15 Azure Dsv5/Esv5 sizes), datasets.yaml,
+           prices_snapshot.csv (Azure retail prices, East US, frozen 2026-11-28 22:46 UTC),
+           selected_params_azure_dz_a0.05.json (parameters selected on the validation group; used for every test run)
+src/drb/   panel, catalogue, features, forecaster (LightGBM), budget (risk-budget tracker + Proposition 1 bound),
+           drift (ADWIN via River), dip (drift injection), simulator (policies), oracle (DP + static),
+           stats (McNemar, Wilcoxon, cluster bootstrap, cluster-robust tests), eligibility, pipeline, adapters/
+scripts/   01–12 registered pipeline; 14–19 post-registration (exploratory) analyses; 20–21 manuscript helpers
+tests/     unit tests (no look-ahead in features, long-run bound on adversarial demand, DP oracle vs brute force,
+           gate logic, drift-injection reproducibility, split leakage, adapters, statistics)
+figures/   Figs 1–4 (PDF/PNG) and the data behind each figure (fig_data_*.csv)
+docs/      DECISIONS.md (dated decision log), AI_USAGE_LOG.md (generative-AI use)
+```
+The directories `data/`, `results/` and `reports/` are created at run time. They are not in this repository. Their published contents (per-VM results, splits, manifests, reports) are in the Zenodo archive.
+
+## 1. Installation (Python 3.13; tested on Windows 11, PowerShell)
 
 ```powershell
-cd D:\reserch\paper2-drb
 py -3.13 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1          # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements.txt       # exact pins
 pip install -e .
-python -m pytest -q            # expect: 23 passed
+python -m pytest -q
 ```
+On Linux/macOS use `python3.13 -m venv .venv` and `source .venv/bin/activate`.
 
-If PowerShell blocks activation: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-
-## 2. Smoke test on synthetic data (about 5 minutes; checks your installation end to end)
+## 2. Smoke test on synthetic data (about 5 minutes; the numbers are meaningless)
 
 ```powershell
 $P = "configs/prices_placeholder_TEST_ONLY.csv"
@@ -36,69 +52,83 @@ python scripts/09_calibrate.py synthetic --prices $P
 python scripts/10_run_policies.py synthetic --prices $P
 python scripts/11_analyse.py synthetic
 ```
-Synthetic numbers and placeholder prices are meaningless and must never be reported.
 
-## 3. Real data — week 1 (run in this order)
+## 3. Reproducing the confirmatory results (Azure V2, dataset key `azure_dz`)
 
-| Step | Command | Time (estimate) | Send back to Claude |
-|---|---|---|---|
-| 1 | `python scripts/01_download.py sap` | ~1.0 GB download, MD5-checked | console output |
-| 2 | `python scripts/02_audit_schema.py sap` | minutes | `reports/schema_audit_sap.md` |
-| 3 | `python scripts/03_price_snapshot.py` | < 1 min | `configs/prices_snapshot.csv` |
-| 4 | `python scripts/01_download.py azure-meta` | links file + vmtable | console output |
-| 5 | Bitbrains: place the Rnd folder in `data/raw/bitbrains/Rnd/`, then `python scripts/01_download.py bitbrains` | manual | console output |
-
-After step 2, the SAP adapter (`src/drb/adapters/sap.py`) is completed from the real file layout.
-
-## 4. Full pipeline per dataset (after the adapter exists)
+The V2 panel streams about 156 GB of trace readings (resumable; raw shards are deleted after accumulation).
 
 ```powershell
-python scripts/04_build_panel.py sap                # azure: streams ~156 GB, resumable, deletes raw files
-python scripts/05_validate_panel.py sap             # data card, eligibility, frozen splits
-python scripts/06_drift_rq1.py sap                  # RQ1 + Gate A  -> STOP: author decision
-python scripts/07_make_dip.py sap                   # frozen injection manifest
-python scripts/08_build_caches.py sap               # forecasters (train group) + hourly forecasts
-python scripts/09_calibrate.py sap                  # validation group only
-#   ---> freeze parameters and register the pre-registration on OSF BEFORE the next step <---
-python scripts/10_run_policies.py sap               # confirmatory run on the test group
-python scripts/11_analyse.py sap                    # H1-H4 + exploratory summaries
+python scripts/01_download.py azure-meta
+python scripts/04_build_panel.py azure_dz                 # resumable; --max-files N to work in chunks
+python scripts/05_validate_panel.py azure_dz              # data card, eligibility, frozen splits (seed 2026)
+python scripts/06_drift_rq1.py azure_dz                   # RQ1: drift alarms vs decision-relevant drift
+python scripts/06b_floor_share.py                         # share of VMs above the memory floor
+python scripts/07_make_dip.py azure_dz                    # frozen drift-injection manifest
+python scripts/08_build_caches.py azure_dz --splits val
+python scripts/09_calibrate.py azure_dz                   # parameter selection on validation VMs only
+python scripts/08_build_caches.py azure_dz --splits test
+python scripts/10_run_policies.py azure_dz --registered   # confirmatory run (out-tag "primary")
+python scripts/11_analyse.py azure_dz                     # reports/analysis_azure_dz_primary.{md,json}
+```
+Do **not** run `03_price_snapshot.py` for a reproduction: it would overwrite the frozen price snapshot.
+The confirmatory run was repeated on 3 Dec 2026 and reproduced both result files byte for byte.
+
+## 4. Replication and sensitivity (exploratory)
+
+```powershell
+# Azure V1 (2017), parameters transferred unchanged from V2
+python scripts/01_download.py azure-v1-meta
+python scripts/04_build_panel.py azure_v1_dz
+python scripts/05_validate_panel.py azure_v1_dz
+python scripts/06_drift_rq1.py azure_v1_dz
+python scripts/07_make_dip.py azure_v1_dz
+python scripts/08_build_caches.py azure_v1_dz --splits test
+python scripts/10_run_policies.py azure_v1_dz --registered --params configs/selected_params_azure_dz_a0.05.json
+python scripts/11_analyse.py azure_v1_dz
+
+# Sensitivity settings on V2 (each then: python scripts/11_analyse.py azure_dz --run-tag <tag>)
+python scripts/10_run_policies.py azure_dz --registered --set resize_cost_hours=0 --out-tag lam0    # 0.5 -> lam05, 8 -> lam8
+python scripts/10_run_policies.py azure_dz --registered --set theta.cpu=0.8 --out-tag theta80       # 0.9 -> theta90, 1.0 -> theta100
+python scripts/10_run_policies.py azure_dz --registered --price-model linear --out-tag linprice
+python scripts/08_build_caches.py azure_dz --alpha 0.01 --splits test
+python scripts/10_run_policies.py azure_dz --registered --alpha 0.01 --params configs/selected_params_azure_dz_a0.05.json --out-tag alpha01
+python scripts/08_build_caches.py azure_dz --use-cpu-max --splits test
+python scripts/10_run_policies.py azure_dz --registered --cache-tag a0.05_cpumax --params configs/selected_params_azure_dz_a0.05.json --out-tag cpumax
 ```
 
-Sensitivity examples (exploratory): `--set resize_cost_hours=8 --out-tag lam8`, `--price-model linear --out-tag linprice`,
-`--set theta.cpu=0.9 --out-tag theta90`. Alpha sensitivity needs new caches: `08_build_caches.py sap --alpha 0.01`.
+Post-registration analyses (all exploratory; see §7.5 of the paper and `docs/DECISIONS.md`):
 
-Azure download: `python scripts/04_build_panel.py azure --max-files 20` processes 20 files per run (resume anytime).
+| Script | Paper section | Output |
+|---|---|---|
+| `14_exploratory_runs.py` | §6.5–§6.6 (constant-margin sweep, percentile forecaster with tracking, recalibrated comparators) | `results/*/x_*` |
+| `15_review_reanalysis.py` | cluster-robust tests, within-window oracle changes, memory-floor strata | `reports/review_reanalysis.*` |
+| `16_revision_analyses.py` | §5.1 same-window alarms, §5.5 pre-decision strata, §6.5 bootstrap matching and fixed calendars, §6.7 placebo seeds and hour-level transfer check | `reports/revision_v05.*` |
+| `17_fig4_v05.py` | Fig. 4 | `figures/fig4_margin_frontier_v05.*` |
+| `18_check_noop_resize.py` | §6.7 no-op resize check | `reports/check_noop_resize_*` |
+| `19_placebo_seed_pooled.py` | Table 17 (seed-averaged placebo) | `reports/placebo_seed_pooled_*` |
+| `12_figures.py` | Figs 1–3 | `figures/` |
 
-## 5. Layout
+Run `python scripts/<script>.py --help` for the options. Every script writes a manifest to `results/manifests/` (config hash, git commit, package versions, inputs, outputs, wall time).
 
-```
-configs/   experiment.yaml (all parameters, [FREEZE] items), catalogue.yaml, datasets.yaml, prices_snapshot.csv
-scripts/   01-11 pipeline steps, make_synthetic.py
-src/drb/   panel, catalogue, features, forecaster, budget (risk-budget tracker + bound), drift (ADWIN),
-           dip (drift injections), simulator (policies), oracle (DP + static), stats, eligibility, pipeline,
-           adapters/ (azure_v2, bitbrains, sap)
-tests/     unit tests: no look-ahead in features, long-run bound on adversarial demand, oracle vs brute force,
-           gate logic, DIP reproducibility, split leakage, adapters on documented formats, statistics
-docs/      DECISIONS.md (implementation decisions/deviations), AI_USAGE_LOG.md
-data/ results/ reports/   created at run time (not versioned)
-```
+## 5. Policies
 
-Every script writes a run manifest (`results/manifests/*.json`: config hash, git commit, package versions, inputs, outputs, wall time).
+| Name in result files | Paper | Description |
+|---|---|---|
+| `B0_as_provisioned` | B0 | never resizes; cost reference (100%) |
+| `B1_percentile` | B1 | every 4 days: 95th percentile of the last 7 days / θ → cheapest covering size |
+| `B2_persistence` | B2 | every 4 days: (1−α)-quantile of the last 4 days / θ |
+| `F[schedule|trk=…|gate=…]` | factorial cells | forecaster + {daily, periodic, periodic+drift, periodic+placebo} × tracking {on, off} × gate {on, off} |
+| `DRB`, `B3_fixed_margin`, `B4_always_adapt`, `B5_placebo`, `H1_tracking_off`, `H3b_alarm_no_gate` | named cells | see Table 2 of the paper |
+| O1, O2 | oracles | static per-interval oracle; dynamic-programming oracle under the window budget and resize cost |
 
-## 6. Policies
+## 6. Hardware and run time
 
-| Name | Description |
-|---|---|
-| B0_as_provisioned | no change (cost reference = 100%) |
-| B1_percentile | every P days: P95 of last 7 days / theta -> cheapest size (Advisor-like) |
-| B2_persistence | every P days: (1-alpha)-quantile of last P days / theta |
-| F[schedule, tracking, gate] | 16-cell factorial with the ML forecaster; schedule in {daily, periodic, periodic+drift, periodic+placebo} |
-| aliases | DRB = F[periodic+drift, on, on]; B3 = F[periodic, off, off]; B4 = F[daily, on, off]; B5 placebo = F[periodic+placebo, on, on] |
-| oracles | O2 = DP optimum under the window budget and resize cost; O1 = static per interval |
+Confirmatory runs: personal computer (Intel Core i7, 16 GB RAM, no GPU), Python 3.13. The full confirmatory policy run (19 policies × 3,000 VMs × 2 arms, plus oracles) took 914 s with four worker processes. Some exploratory revision analyses ran in a separate Linux environment with the same pinned versions (see the paper's declarations).
 
-## 7. Troubleshooting
+## 7. How to cite
 
-- `FileNotFoundError ... prices_snapshot.csv`: run `03_price_snapshot.py` (needs internet).
-- `NotImplementedError: SAP adapter`: expected until the schema audit has been shared.
-- `SANITY CHECK FAILED`: do not analyse; send `results/<ds>/<tag>/sanity.json`.
-- Memory: panels are memory-mapped; the largest step (Azure accumulation) holds ~0.7 GB.
+Please cite the paper (reference to be added on publication) and this archive: https://doi.org/10.5281/zenodo.25016740
+
+## 8. Use of generative AI
+
+Claude (Anthropic) assisted with code, analysis scripts and text, under the authors' oversight. Details: `docs/AI_USAGE_LOG.md` and the paper's declarations.
