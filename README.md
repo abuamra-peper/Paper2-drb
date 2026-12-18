@@ -1,11 +1,11 @@
-# paper2-drb — code for "Drift Alarms Are Frequent, Decision-Relevant Drift Is Rare"
+# paper2-drb — code for "When Does Complexity Pay Off in VM Rightsizing?"
 
 Code and analysis scripts for the paper
 
-> A.M. Abuamra, O.M. AbuAmra, M. Abuamra. *Drift Alarms Are Frequent, Decision-Relevant Drift Is Rare: When Does Complexity Pay Off in VM Rightsizing on Public Cloud Traces?* Submitted to *Cluster Computing* (2026).
+> A.M. Abuamra, O.M. AbuAmra, M. Abuamra. *When Does Complexity Pay Off in VM Rightsizing? A Decision-Level Study on Azure Traces.* Manuscript (2026); reference to be added on publication. Earlier title: *Drift Alarms Are Frequent, Decision-Relevant Drift Is Rare: When Does Complexity Pay Off in VM Rightsizing on Public Cloud Traces?*
 
 * Pre-registration (OSF): https://osf.io/f4mwe (registered 1 Dec 2026, before any test-group run). The registered code archive has SHA-256 `8f33cb60078ff4191ec02a56f82f4c05627c88a0ee29c011cde717bbfa5a4713`. The registration keeps the study's original title.
-* Archive with per-VM results, splits, drift-injection manifests and reports: https://doi.org/10.5281/zenodo.25016740
+* Archive with per-VM results, splits, drift-injection manifests and reports (all versions): https://doi.org/10.5281/zenodo.25016739 (v1.0: https://doi.org/10.5281/zenodo.25016740; v1.1 adds the review analyses of `scripts/23`)
 * Licence: MIT (code, `LICENSE`). The Azure Public Dataset traces that the code reads are not redistributed. They remain under their own licence (CC BY 4.0).
 
 Risk in this study is **capacity exceedance**: demand above θ × the chosen size's CPU capacity. It is never an application SLA violation. All results are trace-driven simulations.
@@ -19,7 +19,7 @@ configs/   experiment.yaml (all parameters), catalogue.yaml (15 Azure Dsv5/Esv5 
 src/drb/   panel, catalogue, features, forecaster (LightGBM), budget (risk-budget tracker + Proposition 1 bound),
            drift (ADWIN via River), dip (drift injection), simulator (policies), oracle (DP + static),
            stats (McNemar, Wilcoxon, cluster bootstrap, cluster-robust tests), eligibility, pipeline, adapters/
-scripts/   01–12 registered pipeline; 14–19 post-registration (exploratory) analyses; 20–21 manuscript helpers
+scripts/   01–12 registered pipeline; 14–19 and 23 post-registration (exploratory) analyses; 20–22 manuscript helpers
 tests/     unit tests (no look-ahead in features, long-run bound on adversarial demand, DP oracle vs brute force,
            gate logic, drift-injection reproducibility, split leakage, adapters, statistics)
 figures/   Figs 1–4 (PDF/PNG) and the data behind each figure (fig_data_*.csv)
@@ -105,7 +105,8 @@ Post-registration analyses (all exploratory; see §7.5 of the paper and `docs/DE
 | `16_revision_analyses.py` | §5.1 same-window alarms, §5.5 pre-decision strata, §6.5 bootstrap matching and fixed calendars, §6.7 placebo seeds and hour-level transfer check | `reports/revision_v05.*` |
 | `17_fig4_v05.py` | Fig. 4 | `figures/fig4_margin_frontier_v05.*` |
 | `18_check_noop_resize.py` | §6.7 no-op resize check | `reports/check_noop_resize_*` |
-| `19_placebo_seed_pooled.py` | Table 17 (seed-averaged placebo) | `reports/placebo_seed_pooled_*` |
+| `19_placebo_seed_pooled.py` | Supplementary Table S9 (seed-averaged placebo) | `reports/placebo_seed_pooled_*` |
+| `23_review_fgcs.py` | §5.1 sliding windows, alternative catalogues and subscription-cluster intervals (Table 4, S10, S14); §6.3 gate under higher restart costs (S11); §6.6 validation-tuned percentile rules (S12); §4.9 per-component timing (S13). Steps: `repro`, `windows`, `gate`, `pct`, `timing`, `round2`, `analyse x` | `results/*/rv_*`, `reports/review_fgcs.json` |
 | `12_figures.py` | Figs 1–3 | `figures/` |
 
 Run `python scripts/<script>.py --help` for the options. Every script writes a manifest to `results/manifests/` (config hash, git commit, package versions, inputs, outputs, wall time).
@@ -123,11 +124,11 @@ Run `python scripts/<script>.py --help` for the options. Every script writes a m
 
 ## 6. Hardware and run time
 
-Confirmatory runs: personal computer (Intel Core i7, 16 GB RAM, no GPU), Python 3.13. The full confirmatory policy run (19 policies × 3,000 VMs × 2 arms, plus oracles) took 914 s with four worker processes. Some exploratory revision analyses ran in a separate Linux environment with the same pinned versions (see the paper's declarations).
+Confirmatory runs: personal computer (Intel Core i7, 16 GB RAM, no GPU), Python 3.13. The full confirmatory policy run (19 policies × 3,000 VMs × 2 arms, plus oracles) took 914 s with four worker processes. Some exploratory revision analyses (including all of `scripts/23`) ran in a separate Linux environment with the same pinned versions (Intel Xeon 2.3 GHz, 4 vCPU), after a reproduction gate that re-ran DRB and B1 and matched the released per-VM results exactly (see the paper's declarations).
 
 ## 7. How to cite
 
-Please cite the paper (reference to be added on publication) and this archive: https://doi.org/10.5281/zenodo.25016740
+Please cite the paper (reference to be added on publication) and this archive: https://doi.org/10.5281/zenodo.25016739
 
 ## 8. Use of generative AI
 
