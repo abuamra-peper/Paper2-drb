@@ -24,3 +24,14 @@ All analyses are post-registration and EXPLORATORY. src/, configs/, tests/ and s
 ## R6 — operating cost per component (comment 6)
 - Wall-clock and peak memory, single process, on the container (CPU model reported): LightGBM training for one retraining time; forecast inference per VM-hour; simulate() per VM for B1, fixed margin, tracking only, DRB (tracking + ADWIN + gate); ADWIN update per VM-hour; per-policy reviews and resizes per VM-month (from released results).
 - Median of 5 repetitions on 300 test VMs. Descriptive; hardware-dependent.
+
+---
+# Addendum (round 2), written 2026-12-18 14:40 (Asia/Riyadh), before any run. Approved: author message 14:26 ("what needs editing before sending" list, items 1–2).
+
+## R7 — catalogue sensitivity of the decision-change measure (round-2 item 1)
+- Same VMs and windows as Table 4 / R2 (test group, natural arm, evaluation window; and all eligible VMs, first vs last trace week). Memory requirement fixed at the allocation and stated.
+- Catalogues: C0 registered (15 Dsv5/Esv5 sizes, snapshot prices; must reproduce 4.4% / 5.4%); C1 fine grid: vCPU 1–64 in steps of 1 × memory 2, 4 or 8 GB per vCPU, prices from the registered linear price model (least squares on the snapshot); C2 memory decoupled: vCPU ladder {1, 2, 4, 8, 16, 20, 32, 48, 64}, memory always sufficient (provisioned separately), price linear in vCPU; C3 memory decoupled with vCPU 1–64 in steps of 1.
+- Report per catalogue: first-vs-last-week change share, sliding-window any-change share, share whose optimal size equals the memory/lowest floor in both weeks; Wilson and subscription-cluster bootstrap 95% CIs. Descriptive; no decision rule. The paper reports all four, whatever they show.
+
+## R8 — subscription-cluster uncertainty for Table 4 (round-2 item 2)
+- Ratio estimator with subscription clusters, 10,000 bootstrap resamples (seed 2026), percentile 95% CI, for: alarm share (detector b, δ = 0.01; natural and injected), first-vs-last change share (natural, injected; test and all-eligible), share of VMs with an alarm and no first-vs-last change, and change share given an alarm.

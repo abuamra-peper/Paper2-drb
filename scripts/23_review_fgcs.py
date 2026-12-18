@@ -459,6 +459,118 @@ def cmd_timing(a):
     print(json.dumps(out, indent=1))
 
 
+# ------------------------------------------------------------------------------------------------ R7/R8 round 2
+def make_catalogue(kind, base):
+    from drb.catalogue import Catalogue
+    if kind == "C0":
+        return base
+    lin = load_catalogue(None, "linear")
+    X = np.c_[lin.vcpu, lin.mem_gb]
+    coef = np.linalg.lstsq(X, lin.price, rcond=None)[0]           # registered linear price model
+    if kind == "C1":
+        v = np.array([c for c in range(1, 65) for _ in (2, 4, 8)], float)
+        m = np.array([c * r for c in range(1, 65) for r in (2, 4, 8)], float)
+        pr = coef[0] * v + coef[1] * m
+    elif kind in ("C2", "C3"):
+        v = np.array([1, 2, 4, 8, 16, 20, 32, 48, 64] if kind == "C2" else list(range(1, 65)), float)
+        m = np.full(len(v), 1e9)
+        pr = coef[0] * v
+    o = np.lexsort((m, v, pr))
+    return Catalogue([f"{kind}_{i}" for i in range(len(v))], v[o], m[o], pr[o], "linear", kind)
+
+
+def cluster_ci(x, g, rng, nb=10000):
+    x = np.asarray(x, float)
+    df = pd.DataFrame({"x": x, "g": g}).groupby("g")["x"].agg(["sum", "count"])
+    S, N = df["sum"].to_numpy(), df["count"].to_numpy()
+    idx = rng.integers(0, len(S), (nb, len(S)))
+    bs = S[idx].sum(1) / N[idx].sum(1)
+    return {"share": float(S.sum() / N.sum()), "k": int(S.sum()), "n": int(N.sum()), "clusters": int(len(S)),
+            "ci95_cluster": [float(v) for v in np.percentile(bs, [2.5, 97.5])],
+            "ci95_wilson": list(wilson_ci(int(S.sum()), int(N.sum()))[1:])}
+
+
+def _sizes(dem, valid, cat, theta, alpha, mem, s06, windows, spd):
+    return np.stack([s06.weekly_optimal({"cpu": dem[:, a * spd:b * spd]}, valid[:, a * spd:b * spd], cat, theta, alpha,
+                                        {"mem": mem}) for a, b in windows], axis=1)
+
+
+def cmd_round2(a):
+    from drb.drift import hourly_p95, level_detections
+    s06 = _load("06_drift_rq1.py")
+    rng = np.random.default_rng(SEED)
+    dcfg, base, panel, L, ctx = setup(a.dataset)
+    spd = 24 * L["sph"]
+    out = {"catalogues": {}, "table4": {}}
+    # test group, evaluation window, both arms
+    tv = {}
+    for arm in ("natural", "injected"):
+        cache = load_cache(derived_dir(a.dataset) / f"cache_test_{arm}_{tag_for(dcfg['alpha'])}.npz")
+        z = cache["z"]
+        rows = rows_for(panel, z["vm_ids"].tolist())
+        ac, am = panel.alloc("cpu")[rows], panel.alloc("mem")[rows]
+        dem = z["u_cpu"].astype(np.float64) * ac[:, None]
+        tv[arm] = (dem, np.isfinite(dem), am, z["groups"], z["level_0.01"].any(axis=1))
+    ed = L["eval_days"]
+    fl = [(0, 7), (ed - 7, ed)]
+    sl = [(k, k + 7) for k in range(ed - 6)]
+    # whole trace, all eligible VMs (first vs last trace week)
+    full = load_panel(panel_dir(a.dataset))
+    el = pd.read_parquet(derived_dir(a.dataset) / "eligibility.parquet")
+    er = rows_for(full, el.loc[el.eligible, "vm_id"])
+    eg = full.meta["group"].to_numpy()[er]
+    nd = L["n_days"]
+    for kind in ("C0", "C1", "C2", "C3"):
+        cat = make_catalogue(kind, base)
+        dem, val, am, g, _ = tv["natural"]
+        S = _sizes(dem, val, cat, dcfg["theta"], dcfg["alpha"], am, s06, fl, spd)
+        W = _sizes(dem, val, cat, dcfg["theta"], dcfg["alpha"], am, s06, sl, spd)
+        floor = cat.cover_many(np.zeros(len(am)), am)
+        ok = (S >= 0).all(1)
+        res = {"n_sizes": cat.S,
+               "test_first_last": cluster_ci((S[:, 0] != S[:, 1]) & ok, g, rng),
+               "test_sliding_any": cluster_ci(((W[:, 1:] != W[:, :-1]).any(1)) & ok, g, rng),
+               "test_at_floor_both": cluster_ci((S[:, 0] == floor) & (S[:, 1] == floor), g, rng)}
+        parts = []
+        for c0 in range(0, len(er), 1000):
+            rr = er[c0:c0 + 1000]
+            d = np.asarray(full.arrays["cpu"][rr], float) * full.alloc("cpu")[rr][:, None]
+            parts.append(_sizes(d, np.isfinite(d), cat, dcfg["theta"], dcfg["alpha"], full.alloc("mem")[rr], s06,
+                                [(0, 7), (nd - 7, nd)], spd))
+        E = np.vstack(parts)
+        eok = (E >= 0).all(1)
+        res["eligible_first_last"] = cluster_ci(((E[:, 0] != E[:, 1]) & eok)[eok], eg[eok], rng)
+        out["catalogues"][kind] = res
+        print(kind, cat.S, {k: (round(100 * v["share"], 2), [round(100 * x, 1) for x in v["ci95_cluster"]])
+                            for k, v in res.items() if isinstance(v, dict)}, flush=True)
+    # R8 table-4 cluster intervals (registered catalogue)
+    t4 = {}
+    for arm in ("natural", "injected"):
+        dem, val, am, g, alarm = tv[arm]
+        S = _sizes(dem, val, base, dcfg["theta"], dcfg["alpha"], am, s06, fl, spd)
+        ch = (S[:, 0] != S[:, 1]) & (S >= 0).all(1)
+        t4[arm] = {"alarm_b_0.01": cluster_ci(alarm, g, rng), "change_first_last": cluster_ci(ch, g, rng),
+                   "alarm_no_change": cluster_ci(alarm & ~ch, g, rng),
+                   "change_given_alarm": cluster_ci(ch[alarm], np.asarray(g)[alarm], rng),
+                   "no_change_given_alarm": cluster_ci(~ch[alarm], np.asarray(g)[alarm], rng)}
+    # whole-trace alarm, eligible VMs, delta 0.01 (same call as scripts/06)
+    parts = []
+    for c0 in range(0, len(er), 2000):
+        lv = hourly_p95(np.asarray(full.arrays["cpu"][er[c0:c0 + 2000]]), L["sph"])
+        parts.append(level_detections(lv, 7 * 24, (0, 7 * 24), 0.01, dcfg["adwin"]["grace_hourly"]).any(1))
+    t4["eligible_alarm_0.01"] = cluster_ci(np.concatenate(parts), eg, rng)
+    out["table4"] = t4
+    d = RESULTS / a.dataset / "rv_round2"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "round2.json").write_text(json.dumps(out, indent=1))
+    for k, v in t4.items():
+        if "share" in v:
+            print(k, round(100 * v["share"], 2), [round(100 * x, 1) for x in v["ci95_cluster"]])
+        else:
+            for kk, vv in v.items():
+                print(k, kk, round(100 * vv["share"], 2), [round(100 * x, 1) for x in vv["ci95_cluster"]], [round(100 * x, 1) for x in vv["ci95_wilson"]])
+
+
 def cmd_analyse(a):
     rng = np.random.default_rng(SEED)
     rep = {"exploratory": True}
@@ -517,11 +629,11 @@ def cmd_analyse(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=["repro", "windows", "gate", "pct", "timing", "analyse"])
+    ap.add_argument("step", choices=["repro", "windows", "gate", "pct", "timing", "round2", "analyse"])
     ap.add_argument("dataset")
     ap.add_argument("--n-jobs", type=int, default=4)
     a = ap.parse_args()
-    {"repro": cmd_repro, "windows": cmd_windows, "gate": cmd_gate, "pct": cmd_pct, "timing": cmd_timing, "analyse": cmd_analyse}[a.step](a)
+    {"repro": cmd_repro, "windows": cmd_windows, "gate": cmd_gate, "pct": cmd_pct, "timing": cmd_timing, "round2": cmd_round2, "analyse": cmd_analyse}[a.step](a)
 
 
 if __name__ == "__main__":
